@@ -4,6 +4,9 @@
 <dict>
 	<key>UIUserInterfaceStyle</key>
 	<string>Dark</string>
+	<!-- 커스텀 알림음 녹음(§3.3 확장). 알림음으로 쓸 소리를 직접 녹음할 때만 사용. -->
+	<key>NSMicrophoneUsageDescription</key>
+	<string>알림음을 직접 녹음하려면 마이크 접근이 필요해요.</string>
 	<!-- 스누즈 카운트다운 Live Activity(§4.6 확장). 잠금화면/다이내믹 아일랜드. -->
 	<key>NSSupportsLiveActivities</key>
 	<true/>

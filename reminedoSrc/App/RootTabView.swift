@@ -83,6 +83,7 @@ struct RootTabView: View {
         .environment(NotificationService())
         .environment(DeletionManager())
         .environment(ImageStore())
+        .environment(RecordingStore())
         .environment(SnoozeActivityController())
         .environment(AlarmAudioService.shared)
         .preferredColorScheme(.dark)

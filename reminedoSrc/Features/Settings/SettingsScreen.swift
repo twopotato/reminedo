@@ -14,6 +14,7 @@ struct SettingsScreen: View {
     @Environment(\.modelContext) private var modelContext
     @Environment(NotificationService.self) private var notificationService
     @Environment(ImageStore.self) private var imageStore
+    @Environment(RecordingStore.self) private var recordingStore
 
     /// 신규 알람 기본 사운드(§3.6). SoundType.rawValue 저장. ReminderEditSheet 추가 모드가 읽는다.
     @AppStorage(SharedConstants.UserDefaultsKey.defaultSound) private var defaultSoundRaw = SoundType.defaultSound.rawValue
@@ -142,6 +143,8 @@ struct SettingsScreen: View {
         }
         // 3) 모든 이미지 파일 삭제(메인·링크 썸네일 포함, reminder-images 디렉터리 통째로).
         imageStore.deleteAllImages()
+        // 3-1) 모든 커스텀 녹음 알림음 삭제(§3.3 확장, Library/Sounds 통째로).
+        recordingStore.deleteAll()
         // 4) 지연 삭제 큐도 비운다(더 이상 가리킬 파일 없음).
         UserDefaults.standard.removeObject(forKey: SharedConstants.UserDefaultsKey.pendingImageDeletes)
         // 5) 사운드 설정만 초기화(온보딩 플래그는 유지 — §3.6).
@@ -155,5 +158,6 @@ struct SettingsScreen: View {
         .modelContainer(for: Reminder.self, inMemory: true)
         .environment(NotificationService())
         .environment(ImageStore())
+        .environment(RecordingStore())
         .preferredColorScheme(.dark)
 }

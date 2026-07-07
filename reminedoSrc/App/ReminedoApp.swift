@@ -26,6 +26,9 @@ struct ReminedoApp: App {
     /// 이미지 영속 단일 서비스(§4.7) — NotificationService와 동류로 환경 주입.
     @State private var imageStore = ImageStore()
 
+    /// 커스텀 알림음 녹음·영속 서비스(§3.3 확장) — 편집 시트가 녹음 UI에 쓴다.
+    @State private var recordingStore = RecordingStore()
+
     /// 스누즈 카운트다운 Live Activity 관리(§4.6 확장) — lock 화면이 주입받아 시작, delegate가 종료.
     @State private var snoozeActivity = SnoozeActivityController()
 
@@ -65,6 +68,7 @@ struct ReminedoApp: App {
                 .environment(notificationService)
                 .environment(deletionManager)
                 .environment(imageStore)
+                .environment(recordingStore)
                 .environment(snoozeActivity)
                 .environment(alarmAudio)
                 .preferredColorScheme(.dark)

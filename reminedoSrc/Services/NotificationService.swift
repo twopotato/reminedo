@@ -272,19 +272,20 @@ final class NotificationService {
         let content = UNMutableNotificationContent()
         content.title = reminder.title
         content.body = ""
-        // 앱 생존 시 keep-alive가 같은 alarm.caf를 풀볼륨 재생하므로 UN 사운드도 동일 파일로 통일한다
+        // 앱 생존 시 keep-alive가 같은 사운드 파일을 풀볼륨 재생하므로 UN 사운드도 동일 파일로 통일한다
         // (겹쳐도 같은 소리). 앱 사망 시엔 이 알림이 알람음으로 백스톱한다(§오디오 알람). silent는 무음.
-        if reminder.soundType == .defaultSound {
-            if Self.criticalAlertsEnabled {
-                // Critical Alert: 무음 스위치·집중모드를 관통해 풀볼륨으로 울린다(앱 사망 시에도).
-                content.sound = .criticalSoundNamed(UNNotificationSoundName("alarm.caf"), withAudioVolume: 1.0)
-                content.interruptionLevel = .critical
+        switch reminder.soundType {
+        case .defaultSound:
+            applySound(named: "base_sound.caf", to: content)
+        case .custom:
+            // 커스텀 녹음 알림음(§3.3 확장). <Library>/Sounds/의 CAF를 파일명으로 참조 —
+            // 파일이 없으면(삭제/유실) 기본음으로 백스톱해 무음 사고를 막는다.
+            if RecordingStore.exists(reminder.customSoundFileName), let name = reminder.customSoundFileName {
+                applySound(named: name, to: content)
             } else {
-                // 승인 전 백스톱: time-sensitive로 집중모드(DnD)는 뚫는다(무음 스위치는 못 뚫음).
-                content.sound = UNNotificationSound(named: UNNotificationSoundName("alarm.caf"))
-                content.interruptionLevel = .timeSensitive
+                applySound(named: "base_sound.caf", to: content)
             }
-        } else {
+        case .silent:
             content.sound = nil   // .silent 알람은 무음 알림.
         }
         content.userInfo = [
@@ -294,6 +295,18 @@ final class NotificationService {
         content.categoryIdentifier = SharedConstants.NotificationCategory.reminder
         content.threadIdentifier = threadIdentifier(for: reminder)
         return content
+    }
+
+    /// 사운드 파일명(번들 base_sound.caf 또는 <Library>/Sounds/의 커스텀 CAF)을 content에 적용한다.
+    /// Critical Alerts 승인 후엔 무음 스위치·집중모드를 관통(.critical), 승인 전엔 time-sensitive 백스톱.
+    private func applySound(named name: String, to content: UNMutableNotificationContent) {
+        if Self.criticalAlertsEnabled {
+            content.sound = .criticalSoundNamed(UNNotificationSoundName(name), withAudioVolume: 1.0)
+            content.interruptionLevel = .critical
+        } else {
+            content.sound = UNNotificationSound(named: UNNotificationSoundName(name))
+            content.interruptionLevel = .timeSensitive
+        }
     }
 
     /// 동시각 그룹핑용 thread = "HHmm"(§4.5).

@@ -1,6 +1,9 @@
 # OMC orchestration state
 .omc/
 
+# Design working files (.pen 소스, 아이콘·사운드 원본 등)
+design/
+
 # macOS
 .DS_Store
 

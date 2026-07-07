@@ -57,7 +57,7 @@ enum Strings {
     /// 온보딩(§3.7). 1회 노출.
     enum Onboarding {
         static let title = "리마인두"
-        static let intro = "메모·링크·사진을 시간 알람에 붙여, 알림에서 바로 행동까지"
+        static let intro = "메모, 링크, 사진을 알림에 붙여\n알림에서 바로 행동까지"
         static let allow = "알림 허용"
         static let skip = "건너뛰기"
     }
@@ -137,6 +137,24 @@ enum Strings {
         static let soundLabel = "사운드"
         static let soundDefault = "기본"
         static let soundSilent = "무음"
+        static let soundCustom = "녹음"
+
+        // 커스텀 알림음 녹음(§3.3 확장). 알림음은 최대 30초·CAF로 저장.
+        static let recordHint = "탭해서 알림음 녹음 · 최대 30초"
+        static let recording = "녹음 중"
+        static let recordStart = "녹음 시작"
+        static let recordAgain = "다시 녹음"
+        static let recordDelete = "삭제"
+        static func recordTimer(_ elapsed: Int, max: Int) -> String {
+            String(format: "0:%02d / 0:%02d", elapsed, max)
+        }
+        static func recordDuration(_ seconds: Int) -> String {
+            String(format: "0:%02d", seconds)
+        }
+        static let micDeniedTitle = "마이크 권한이 필요해요"
+        static let micDeniedMessage = "알림음을 녹음하려면 iOS 설정에서 마이크를 켜주세요."
+        static let micDeniedOpen = "설정 열기"
+        static let micDeniedCancel = "취소"
 
         // 다시 알림(스누즈, §3.3/§4.6) — 시간은 1~60분 휠에서 1분 단위로 선택.
         static let snoozeLabel = "다시 알림"

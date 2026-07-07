@@ -17,6 +17,7 @@ struct ReminderListScreen: View {
     @Environment(AppState.self) private var appState
     @Environment(NotificationService.self) private var notificationService
     @Environment(DeletionManager.self) private var deletionManager
+    @Environment(RecordingStore.self) private var recordingStore
     @Environment(SnoozeActivityController.self) private var snoozeActivity
     @Query private var reminders: [Reminder]
 
@@ -331,6 +332,8 @@ struct ReminderListScreen: View {
         // 이미지·링크 썸네일 파일명을 모두 지연 삭제 큐에 적재(§4.3/§4.7).
         enqueueImageForCleanup(reminder.imageFileName)
         enqueueImageForCleanup(reminder.linkThumbnailFileName)
+        // 커스텀 녹음 알림음 파일 삭제(§3.3 확장). 커밋은 Undo 창 이후라 즉시 삭제해도 안전.
+        recordingStore.delete(named: reminder.customSoundFileName)
         modelContext.delete(reminder)
         try? modelContext.save()
         deletionManager.clear(id)
@@ -421,6 +424,7 @@ private struct SwipeDeleteRow<Content: View>: View {
         .environment(NotificationService())
         .environment(DeletionManager())
         .environment(ImageStore())
+        .environment(RecordingStore())
         .environment(SnoozeActivityController())
         .preferredColorScheme(.dark)
 }

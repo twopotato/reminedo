@@ -29,6 +29,7 @@ struct ReminderEditSheet: View {
     @Environment(NotificationService.self) private var notificationService
     @Environment(DeletionManager.self) private var deletionManager
     @Environment(ImageStore.self) private var imageStore
+    @Environment(RecordingStore.self) private var recordingStore
     @Environment(SnoozeActivityController.self) private var snoozeActivity
 
     // 편집 가능한 로컬 상태(저장 시에만 모델에 반영 — 취소 폐기 가드를 단순화).
@@ -56,8 +57,15 @@ struct ReminderEditSheet: View {
     @State private var repeatRule: RepeatRule
     @State private var weekdaysMask: Int
     @State private var soundType: SoundType
+    /// 커스텀 녹음 알림음 드래프트 파일명(§3.3 확장). soundType == .custom일 때 저장된다.
+    @State private var customSoundFileName: String?
     @State private var snoozeEnabled: Bool
     @State private var snoozeMinutes: Int
+
+    /// 저장 완료 플래그 — onDisappear에서 미저장 녹음 드래프트를 정리할지 판단.
+    @State private var didSave = false
+    /// 마이크 권한 거부 안내 알림.
+    @State private var showMicDenied = false
 
     // 폐기 가드 비교용 원본 스냅샷.
     private let original: Snapshot
@@ -90,10 +98,12 @@ struct ReminderEditSheet: View {
             _repeatRule = State(initialValue: .none)
             _weekdaysMask = State(initialValue: 0)
             _soundType = State(initialValue: defaultSound)
+            _customSoundFileName = State(initialValue: nil)
             _snoozeEnabled = State(initialValue: true)
             _snoozeMinutes = State(initialValue: 5)
             original = Snapshot(selectedType: prefilledType, title: "", memo: "", urlText: prefilledURLText, imageFileName: nil,
                                 time: defaultTime, repeatRule: .none, weekdaysMask: 0, soundType: defaultSound,
+                                customSoundFileName: nil,
                                 snoozeEnabled: true, snoozeMinutes: 5)
         case .edit(let reminder):
             let memo = reminder.memo ?? ""
@@ -111,11 +121,13 @@ struct ReminderEditSheet: View {
             _repeatRule = State(initialValue: reminder.repeatRule)
             _weekdaysMask = State(initialValue: reminder.repeatWeekdaysMask)
             _soundType = State(initialValue: reminder.soundType)
+            _customSoundFileName = State(initialValue: reminder.customSoundFileName)
             _snoozeEnabled = State(initialValue: reminder.snoozeEnabled)
             _snoozeMinutes = State(initialValue: reminder.snoozeMinutes)
             original = Snapshot(selectedType: initialType, title: reminder.title, memo: memo, urlText: urlText,
                                 imageFileName: imageFileName, time: reminder.scheduledAt, repeatRule: reminder.repeatRule,
                                 weekdaysMask: reminder.repeatWeekdaysMask, soundType: reminder.soundType,
+                                customSoundFileName: reminder.customSoundFileName,
                                 snoozeEnabled: reminder.snoozeEnabled, snoozeMinutes: reminder.snoozeMinutes)
         }
     }
@@ -138,6 +150,8 @@ struct ReminderEditSheet: View {
             // ✓ 활성: 새로 고른 이미지 또는 편집 모드의 기존 저장본이 있어야 한다(§3.3).
             guard pickedImage != nil || imageFileName != nil else { return false }
         }
+        // 녹음 알림음을 골랐으면 실제 녹음이 있어야 저장 가능(§3.3 확장). 없으면 ✓ 비활성.
+        if soundType == .custom && !recordingStore.fileExists(named: customSoundFileName) { return false }
         if repeatRule == .weekly { return Weekday.hasAnyWeekday(weekdaysMask) }
         return true
     }
@@ -157,6 +171,7 @@ struct ReminderEditSheet: View {
         time != original.time ||
         repeatRule != original.repeatRule || weekdaysMask != original.weekdaysMask ||
         soundType != original.soundType ||
+        customSoundFileName != original.customSoundFileName ||
         snoozeEnabled != original.snoozeEnabled || snoozeMinutes != original.snoozeMinutes
     }
 
@@ -229,6 +244,20 @@ struct ReminderEditSheet: View {
             .confirmationDialog(Strings.Edit.deleteConfirmTitle, isPresented: $showDeleteConfirm, titleVisibility: .visible) {
                 Button(Strings.Edit.deleteConfirm, role: .destructive) { deleteReminder() }
                 Button(Strings.Edit.deleteCancel, role: .cancel) {}
+            }
+            .alert(Strings.Edit.micDeniedTitle, isPresented: $showMicDenied) {
+                Button(Strings.Edit.micDeniedOpen) { openAppSettings() }
+                Button(Strings.Edit.micDeniedCancel, role: .cancel) {}
+            } message: {
+                Text(Strings.Edit.micDeniedMessage)
+            }
+            // 시트가 닫힐 때: 진행 중 녹음/재생 정지 + 저장 안 한 새 녹음 드래프트 정리(오펀 방지).
+            .onDisappear {
+                recordingStore.stopRecording()
+                recordingStore.stopPlayback()
+                if !didSave, let draft = customSoundFileName, draft != original.customSoundFileName {
+                    recordingStore.delete(named: draft)
+                }
             }
         }
     }
@@ -532,16 +561,34 @@ struct ReminderEditSheet: View {
 
             Divider().overlay(Tokens.Palette.textSecondary.opacity(0.3))
 
-            HStack {
-                Text(Strings.Edit.soundLabel)
-                    .foregroundStyle(Tokens.Palette.textPrimary)
-                Spacer()
-                Picker("", selection: $soundType) {
-                    Text(Strings.Edit.soundDefault).tag(SoundType.defaultSound)
-                    Text(Strings.Edit.soundSilent).tag(SoundType.silent)
+            VStack(spacing: Tokens.Spacing.row) {
+                HStack {
+                    Text(Strings.Edit.soundLabel)
+                        .foregroundStyle(Tokens.Palette.textPrimary)
+                    Spacer()
+                    Picker("", selection: $soundType) {
+                        Text(Strings.Edit.soundDefault).tag(SoundType.defaultSound)
+                        Text(Strings.Edit.soundSilent).tag(SoundType.silent)
+                        Text(Strings.Edit.soundCustom).tag(SoundType.custom)
+                    }
+                    .pickerStyle(.segmented)
+                    .frame(width: 220)
                 }
-                .pickerStyle(.segmented)
-                .frame(width: 160)
+                // 녹음 선택 시 그 아래에 녹음 컨트롤(녹음 전/중/완료)을 편다(§3.3 확장).
+                if soundType == .custom {
+                    SoundRecorderView(
+                        fileName: $customSoundFileName,
+                        originalFileName: original.customSoundFileName,
+                        onPermissionDenied: { showMicDenied = true }
+                    )
+                }
+            }
+            // 사운드를 녹음에서 다른 값으로 바꾸면 진행 중 녹음/재생을 정지(드래프트는 보존).
+            .onChange(of: soundType) { _, newValue in
+                if newValue != .custom {
+                    recordingStore.stopRecording()
+                    recordingStore.stopPlayback()
+                }
             }
 
             Divider().overlay(Tokens.Palette.textSecondary.opacity(0.3))
@@ -680,12 +727,28 @@ struct ReminderEditSheet: View {
         // weekly가 아니면 마스크를 0으로 정규화(stale 비트 방지).
         reminder.repeatWeekdaysMask = (repeatRule == .weekly) ? weekdaysMask : 0
         reminder.soundType = soundType
+        // 커스텀 녹음 알림음 영속(§3.3 확장). 녹음이면 파일명 저장, 아니면 비우고 기존 파일 삭제.
+        if soundType == .custom {
+            reminder.customSoundFileName = customSoundFileName
+            // 새 녹음으로 교체됐으면 원본 파일 삭제(오펀 방지).
+            if let previous = original.customSoundFileName, previous != customSoundFileName {
+                recordingStore.delete(named: previous)
+            }
+        } else {
+            reminder.customSoundFileName = nil
+            // 커스텀→기본/무음 전환: 원본과 이번 세션 드래프트를 모두 정리(더 이상 참조 없음).
+            recordingStore.delete(named: original.customSoundFileName)
+            if let draft = customSoundFileName, draft != original.customSoundFileName {
+                recordingStore.delete(named: draft)
+            }
+        }
         reminder.snoozeEnabled = snoozeEnabled
         reminder.snoozeMinutes = snoozeMinutes
         reminder.updatedAt = .now
 
         try? modelContext.save()
         notificationService.reschedule(reminder)
+        didSave = true
         dismiss()
     }
 
@@ -697,6 +760,12 @@ struct ReminderEditSheet: View {
         snoozeActivity.end(reminderID: reminder.id)   // 진행 중 스누즈 Live Activity도 종료(#6)
         deletionManager.enqueue(reminder.id)
         dismiss()
+    }
+
+    /// 마이크 권한 거부 시 iOS 설정으로 유도.
+    private func openAppSettings() {
+        guard let url = URL(string: UIApplication.openSettingsURLString) else { return }
+        UIApplication.shared.open(url)
     }
 
     // MARK: - 헬퍼
@@ -737,6 +806,7 @@ struct ReminderEditSheet: View {
         let repeatRule: RepeatRule
         let weekdaysMask: Int
         let soundType: SoundType
+        let customSoundFileName: String?
         let snoozeEnabled: Bool
         let snoozeMinutes: Int
     }

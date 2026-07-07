@@ -30,6 +30,8 @@ final class AlarmAudioService {
 
     private var silencePlayer: AVAudioPlayer?
     private var alarmPlayer: AVAudioPlayer?
+    /// 현재/직전 발사 알람의 사운드 URL(커스텀 녹음음 또는 번들 base_sound). 미디어 리셋 후 재생에도 재사용.
+    private var currentAlarmURL: URL?
     private var fireTimer: DispatchSourceTimer?
     private var autoStopWork: DispatchWorkItem?
     /// 이슈7: 알람 울리는 동안 반복 진동 타이머.
@@ -179,8 +181,9 @@ final class AlarmAudioService {
 
         let reminder = fetch(id: fire.id)
 
-        // .silent 알람은 풀볼륨 미재생(UN이 무음 처리). 기본음 알람만 큰 소리로 울린다.
-        if reminder?.soundType == .defaultSound {
+        // .silent 알람은 풀볼륨 미재생(UN이 무음 처리). 기본음·커스텀 녹음음 알람만 큰 소리로 울린다.
+        if reminder?.soundType == .defaultSound || reminder?.soundType == .custom {
+            currentAlarmURL = alarmURL(for: reminder)
             playAlarm()
             startVibration()   // 이슈7: 소리와 함께 반복 진동.
             isRinging = true
@@ -218,9 +221,19 @@ final class AlarmAudioService {
         silencePlayer = player
     }
 
+    /// 발사할 알람의 사운드 파일 URL. 커스텀 녹음음이면 <Library>/Sounds/의 CAF, 아니면 번들 base_sound.caf.
+    /// 파일이 없으면(커스텀 유실) 기본음으로 백스톱한다(무음 사고 방지 — UN 경로와 동일 정책).
+    private func alarmURL(for reminder: Reminder?) -> URL? {
+        if reminder?.soundType == .custom,
+           let name = reminder?.customSoundFileName, RecordingStore.exists(name) {
+            return RecordingStore.soundURL(for: name)
+        }
+        return Bundle.main.url(forResource: "base_sound", withExtension: "caf")
+    }
+
     private func playAlarm() {
         configureSession(solo: true)   // 무음모드·잠금 관통, 단독 점유
-        guard let url = Bundle.main.url(forResource: "alarm", withExtension: "caf"),
+        guard let url = currentAlarmURL ?? Bundle.main.url(forResource: "base_sound", withExtension: "caf"),
               let player = try? AVAudioPlayer(contentsOf: url) else { return }
         boostSystemVolume()   // 시스템 미디어 볼륨 최대로(원래 값 저장). 재생 확정 후에만 부스트.
         player.numberOfLoops = -1

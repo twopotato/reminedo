@@ -43,6 +43,10 @@ final class Reminder {
 
     var soundType: SoundType
 
+    /// 커스텀 녹음 알림음 파일명(§3.3 확장). soundType == .custom일 때만 의미가 있다.
+    /// <Library>/Sounds/ 아래 CAF 파일명("rec-{uuid}.caf"). optional 신설이라 SwiftData 자동 경량 마이그레이션.
+    var customSoundFileName: String?
+
     /// 예약 실패 시 셀에 상시 경고 배지를 띄우기 위한 플래그(§4.12, §13.2).
     var schedulingFailed: Bool
 
@@ -65,6 +69,7 @@ final class Reminder {
         snoozeEnabled: Bool = true,
         snoozeMinutes: Int = 5,
         soundType: SoundType = .defaultSound,
+        customSoundFileName: String? = nil,
         schedulingFailed: Bool = false,
         createdAt: Date = .now,
         updatedAt: Date = .now
@@ -84,6 +89,7 @@ final class Reminder {
         self.snoozeEnabled = snoozeEnabled
         self.snoozeMinutes = snoozeMinutes
         self.soundType = soundType
+        self.customSoundFileName = customSoundFileName
         self.schedulingFailed = schedulingFailed
         self.createdAt = createdAt
         self.updatedAt = updatedAt
